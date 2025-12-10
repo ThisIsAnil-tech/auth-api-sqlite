@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Authentication App</title>
+</head>
+<body>
+    <h1>Authentication System</h1>
+    
+    <!-- Toggle between Login and Register -->
+    <div id="auth-toggle">
+        <button onclick="showLogin()">Login</button>
+        <button onclick="showRegister()">Register</button>
+    </div>
+    
+    <!-- Login Form -->
+    <div id="login-form" style="display: block;">
+        <h2>Login</h2>
+        <form id="loginForm">
+            <div>
+                <label>Email:</label>
+                <input type="email" id="loginEmail" required>
+            </div>
+            <div>
+                <label>Password:</label>
+                <input type="password" id="loginPassword" required>
+            </div>
+            <button type="submit">Login</button>
+        </form>
+        <div id="loginMessage"></div>
+    </div>
+    
+    <!-- Register Form -->
+    <div id="register-form" style="display: none;">
+        <h2>Register</h2>
+        <form id="registerForm">
+            <div>
+                <label>Name:</label>
+                <input type="text" id="registerName" required>
+            </div>
+            <div>
+                <label>Email:</label>
+                <input type="email" id="registerEmail" required>
+            </div>
+            <div>
+                <label>Password:</label>
+                <input type="password" id="registerPassword" required minlength="6">
+            </div>
+            <div>
+                <label>Role:</label>
+                <select id="registerRole">
+                    <option value="user">User</option>
+                    <option value="admin">Admin</option>
+                    <option value="moderator">Moderator</option>
+                </select>
+            </div>
+            <button type="submit">Register</button>
+        </form>
+        <div id="registerMessage"></div>
+    </div>
+    
+    <!-- User Dashboard (Hidden until logged in) -->
+    <div id="dashboard" style="display: none;">
+        <h2>Welcome, <span id="userName"></span>!</h2>
+        <p>Email: <span id="userEmail"></span></p>
+        <p>Role: <span id="userRole"></span></p>
+        <div>
+            <h3>Your Token:</h3>
+            <textarea id="userToken" rows="4" cols="50" readonly></textarea>
+        </div>
+        <div>
+            <button onclick="logout()">Logout</button>
+            <button onclick="getAllUsers()" id="adminBtn" style="display: none;">View All Users (Admin)</button>
+        </div>
+        <div id="userList"></div>
+    </div>
+    
+    <script>
+        // API Base URL - Change this to your server URL
+        const API_BASE_URL = 'http://localhost:5000/api';
+        
+        // DOM Elements
+        let authToken = localStorage.getItem('authToken');
+        let currentUser = JSON.parse(localStorage.getItem('currentUser') || 'null');
+        
+        // Check if user is already logged in
+        if (authToken && currentUser) {
+            showDashboard();
+        }
+        
+        // Toggle between Login and Register forms
+        function showLogin() {
+            document.getElementById('login-form').style.display = 'block';
+            document.getElementById('register-form').style.display = 'none';
+        }
+        
+        function showRegister() {
+            document.getElementById('login-form').style.display = 'none';
+            document.getElementById('register-form').style.display = 'block';
+        }
+        
+        // Handle Login Form Submission
+        document.getElementById('loginForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const email = document.getElementById('loginEmail').value;
+            const password = document.getElementById('loginPassword').value;
+            
+            try {
+                const response = await fetch(`${API_BASE_URL}/auth/login`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ email, password })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    // Save token and user data
+                    authToken = data.token;
+                    currentUser = data.user;
+                    
+                    localStorage.setItem('authToken', authToken);
+                    localStorage.setItem('currentUser', JSON.stringify(currentUser));
+                    
+                    showMessage('loginMessage', 'Login successful!', 'green');
+                    showDashboard();
+                } else {
+                    showMessage('loginMessage', data.message || 'Login failed', 'red');
+                }
+            } catch (error) {
+                showMessage('loginMessage', 'Error: ' + error.message, 'red');
+            }
+        });
+        
+        // Handle Register Form Submission
+        document.getElementById('registerForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const name = document.getElementById('registerName').value;
+            const email = document.getElementById('registerEmail').value;
+            const password = document.getElementById('registerPassword').value;
+            const role = document.getElementById('registerRole').value;
+            
+            try {
+                const response = await fetch(`${API_BASE_URL}/auth/register`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ name, email, password, role })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    showMessage('registerMessage', 'Registration successful! Please login.', 'green');
+                    // Clear form
+                    document.getElementById('registerForm').reset();
+                    // Switch to login form
+                    showLogin();
+                } else {
+                    showMessage('registerMessage', data.message || 'Registration failed', 'red');
+                }
+            } catch (error) {
+                showMessage('registerMessage', 'Error: ' + error.message, 'red');
+            }
+        });
+        
+        // Show Dashboard after login
+        function showDashboard() {
+            document.getElementById('auth-toggle').style.display = 'none';
+            document.getElementById('login-form').style.display = 'none';
+            document.getElementById('register-form').style.display = 'none';
+            document.getElementById('dashboard').style.display = 'block';
+            
+            // Display user info
+            document.getElementById('userName').textContent = currentUser.name;
+            document.getElementById('userEmail').textContent = currentUser.email;
+            document.getElementById('userRole').textContent = currentUser.role;
+            document.getElementById('userToken').value = authToken;
+            
+            // Show admin button if user is admin
+            if (currentUser.role === 'admin') {
+                document.getElementById('adminBtn').style.display = 'inline-block';
+            }
+        }
+        
+        // Logout function
+        function logout() {
+            localStorage.removeItem('authToken');
+            localStorage.removeItem('currentUser');
+            authToken = null;
+            currentUser = null;
+            
+            document.getElementById('dashboard').style.display = 'none';
+            document.getElementById('auth-toggle').style.display = 'block';
+            showLogin();
+            
+            // Clear forms
+            document.getElementById('loginForm').reset();
+            document.getElementById('registerForm').reset();
+        }
+        
+        // Get all users (Admin only)
+        async function getAllUsers() {
+            if (!authToken) {
+                alert('Please login first');
+                return;
+            }
+            
+            try {
+                const response = await fetch(`${API_BASE_URL}/auth/users`, {
+                    method: 'GET',
+                    headers: {
+                        'Authorization': `Bearer ${authToken}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    displayUsers(data.users);
+                } else {
+                    document.getElementById('userList').innerHTML = 
+                        `<p style="color: red;">Error: ${data.message}</p>`;
+                }
+            } catch (error) {
+                document.getElementById('userList').innerHTML = 
+                    `<p style="color: red;">Error: ${error.message}</p>`;
+            }
+        }
+        
+        // Display users list
+        function displayUsers(users) {
+            let html = '<h3>All Users:</h3>';
+            
+            if (users.length === 0) {
+                html += '<p>No users found</p>';
+            } else {
+                html += '<table border="1" cellpadding="10">';
+                html += '<tr><th>ID</th><th>Name</th><th>Email</th><th>Role</th><th>Status</th></tr>';
+                
+                users.forEach(user => {
+                    html += `<tr>
+                        <td>${user.id}</td>
+                        <td>${user.name}</td>
+                        <td>${user.email}</td>
+                        <td>${user.role}</td>
+                        <td>${user.is_active ? 'Active' : 'Inactive'}</td>
+                    </tr>`;
+                });
+                
+                html += '</table>';
+            }
+            
+            document.getElementById('userList').innerHTML = html;
+        }
+        
+        // Helper function to show messages
+        function showMessage(elementId, message, color) {
+            const element = document.getElementById(elementId);
+            element.innerHTML = `<p style="color: ${color};">${message}</p>`;
+            element.style.display = 'block';
+            
+            // Clear message after 5 seconds
+            setTimeout(() => {
+                element.style.display = 'none';
+            }, 5000);
+        }
+        
+        // Get current user info (Protected route)
+        async function getUserProfile() {
+            if (!authToken) return;
+            
+            try {
+                const response = await fetch(`${API_BASE_URL}/auth/me`, {
+                    method: 'GET',
+                    headers: {
+                        'Authorization': `Bearer ${authToken}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    console.log('User profile:', data.user);
+                }
+            } catch (error) {
+                console.error('Error fetching profile:', error);
+            }
+        }
+    </script>
+</body>
+</html>
